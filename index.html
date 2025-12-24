@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Content Moderator // OS</title>
+    <style>
+        :root {
+            --bg-color: #0d0d12;
+            --panel-bg: #1a1a24;
+            --text-main: #e0e0ff;
+            --text-dim: #8a8aab;
+            --accent-green: #00ff9d;
+            --accent-red: #ff3860;
+            --accent-blue: #00d0ff;
+            --accent-orange: #ffb86c;
+            --border-radius: 12px;
+        }
+
+        * { box-sizing: border-box; user-select: none; }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* --- Header / HUD --- */
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 25px;
+            background: var(--panel-bg);
+            border-bottom: 2px solid #2a2a35;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+
+        .brand {
+            font-weight: 800;
+            font-size: 1.2rem;
+            letter-spacing: 2px;
+            color: var(--accent-blue);
+            text-transform: uppercase;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+        }
+
+        .stat-box {
+            background: rgba(0,0,0,0.3);
+            padding: 5px 12px;
+            border-radius: 6px;
+            border: 1px solid #333;
+        }
+
+        .stat-label { color: var(--text-dim); font-size: 0.8rem; margin-right: 5px; }
+        .stat-value { color: #fff; font-size: 1rem; }
+
+        /* --- Main Game Stage --- */
+        .stage {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            perspective: 1000px;
+            flex-direction: column;
+        }
+
+        .card-container {
+            width: 100%;
+            max-width: 600px;
+            height: 100%;
+            max-height: 65vh; /* Reduced slightly to fit info bar */
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .image-card {
+            max-width: 100%;
+            max-height: 100%;
+            border-radius: var(--border-radius);
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.2s;
+            object-fit: contain;
+            background: #000;
+            border: 1px solid #333;
+        }
+
+        .image-card.loading { opacity: 0.5; filter: blur(5px); }
+        .image-card.error { border: 2px solid var(--accent-red); }
+
+        /* --- Info Bar (New) --- */
+        .info-bar {
+            margin-top: 15px;
+            width: 100%;
+            max-width: 600px;
+            background: rgba(0,0,0,0.4);
+            border: 1px solid #333;
+            border-radius: 8px;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            color: var(--text-dim);
+            opacity: 0;
+            transform: translateY(10px);
+            transition: all 0.3s;
+        }
+        .info-bar.show { opacity: 1; transform: translateY(0); }
+        .info-rating { font-weight: bold; margin-right: 10px; text-transform: uppercase; }
+        .rating-safe { color: var(--accent-green); }
+        .rating-unsafe { color: var(--accent-red); }
+        .info-tags { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        /* --- Feedback Overlays --- */
+        .feedback {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.5);
+            font-size: 5rem;
+            font-weight: 900;
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.2s;
+            z-index: 20;
+            text-shadow: 0 5px 20px rgba(0,0,0,0.5);
+            text-align: center;
+            white-space: nowrap;
+        }
+        .feedback.correct { color: var(--accent-green); text-shadow: 0 0 20px rgba(0,255,157,0.5); }
+        .feedback.wrong { color: var(--accent-red); text-shadow: 0 0 20px rgba(255,56,96,0.5); }
+
+        .anim-pop { animation: popFade 0.6s forwards; }
+
+        @keyframes popFade {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+            50% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
+            100% { opacity: 0; transform: translate(-50%, -50%) scale(1.5); }
+        }
+
+        /* --- Controls --- */
+        .controls {
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            background: var(--panel-bg);
+        }
+
+        .btn {
+            background: transparent;
+            border: 2px solid;
+            padding: 15px 40px;
+            border-radius: 50px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.1s;
+            min-width: 160px;
+            text-transform: uppercase;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .btn-sub { font-size: 0.7rem; opacity: 0.7; margin-top: 5px; font-weight: normal; }
+
+        .btn-reject {
+            border-color: var(--accent-red);
+            color: var(--accent-red);
+        }
+        .btn-reject:active, .btn-reject.active {
+            background: var(--accent-red);
+            color: #fff;
+            box-shadow: 0 0 25px rgba(255,56,96,0.4);
+        }
+
+        .btn-approve {
+            border-color: var(--accent-green);
+            color: var(--accent-green);
+        }
+        .btn-approve:active, .btn-approve.active {
+            background: var(--accent-green);
+            color: #000;
+            box-shadow: 0 0 25px rgba(0,255,157,0.4);
+        }
+
+        /* --- Settings Modal --- */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            backdrop-filter: blur(5px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .modal-open { display: flex; }
+
+        .modal {
+            background: var(--panel-bg);
+            padding: 30px;
+            border-radius: var(--border-radius);
+            width: 90%;
+            max-width: 500px;
+            border: 1px solid #444;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+        }
+
+        .modal h2 { margin-top: 0; color: var(--accent-blue); }
+        .input-group { margin-bottom: 20px; }
+        .input-group label { display: block; margin-bottom: 8px; color: var(--text-dim); }
+        .input-group input, .input-group select {
+            width: 100%;
+            padding: 12px;
+            background: #0d0d12;
+            border: 1px solid #444;
+            color: #fff;
+            border-radius: 6px;
+            font-family: monospace;
+        }
+        
+        .row-inputs { display: flex; gap: 10px; }
+        .row-inputs .input-group { flex: 1; }
+
+        .modal-actions { text-align: right; }
+        .btn-save {
+            background: var(--accent-blue);
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .settings-btn {
+            background: none;
+            border: 1px solid #444;
+            color: var(--text-dim);
+            padding: 5px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        .settings-btn:hover { color: #fff; border-color: #fff; }
+
+        /* Buffer Indicator */
+        .buffer-indicator {
+            position: absolute;
+            bottom: 80px;
+            right: 20px;
+            font-size: 0.8rem;
+            color: var(--text-dim);
+        }
+
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--accent-red);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            display: none;
+            z-index: 200;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5);
+        }
+        .toast.show { display: block; animation: slideUp 0.3s ease-out; }
+        @keyframes slideUp { from { transform: translate(-50%, 20px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <div class="hud">
+        <div class="brand">
+            <button class="settings-btn" id="openSettings">⚙️ CONFIG</button>
+            <span>MODERATOR // OS</span>
+        </div>
+        <div class="stats">
+            <div class="stat-box">
+                <span class="stat-label">BUFFER</span>
+                <span class="stat-value" id="bufferCount">0</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">STREAK</span>
+                <span class="stat-value" id="streakCount">0</span>
+            </div>
+            <div class="stat-box">
+                <span class="stat-label">SCORE</span>
+                <span class="stat-value" id="scoreCount">0</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Stage -->
+    <div class="stage">
+        <div class="card-container">
+            <img id="mainImage" class="image-card" src="" alt="Loading...">
+            <div id="feedback" class="feedback">CORRECT</div>
+        </div>
+        
+        <!-- Info Bar showing metadata of LAST decision -->
+        <div id="infoBar" class="info-bar">
+            <span id="infoRating" class="info-rating">SAFE</span>
+            <span id="infoTags" class="info-tags">1girl, blue_sky, outdoors...</span>
+        </div>
+    </div>
+
+    <div id="errorToast" class="toast">Connection Failed. Check API Config.</div>
+
+    <!-- Controls -->
+    <div class="controls">
+        <button id="btnReject" class="btn btn-reject">
+            Disallow
+            <span class="btn-sub">[ Left Arrow / A ]</span>
+        </button>
+        <button id="btnApprove" class="btn btn-approve">
+            Allow
+            <span class="btn-sub">[ Right Arrow / D ]</span>
+        </button>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal-overlay">
+        <div class="modal">
+            <h2>System Configuration</h2>
+            
+            <div class="input-group">
+                <label>API Endpoint</label>
+                <input type="text" id="apiUrlInput" value="https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&json=1&limit=20&tags=rating:safe">
+                <div style="font-size: 0.75rem; color: #666; margin-top: 5px;">
+                    Ensure <code>&json=1</code> is included for Booru APIs.
+                </div>
+            </div>
+
+            <div class="row-inputs">
+                <div class="input-group">
+                    <label>User ID (Optional)</label>
+                    <input type="text" id="apiUserId" placeholder="e.g. 12345">
+                </div>
+                <div class="input-group">
+                    <label>API Key (Optional)</label>
+                    <input type="text" id="apiKey" placeholder="Your R34 API Key">
+                </div>
+            </div>
+
+            <div class="input-group">
+                <label>Preset Quick Loads</label>
+                <select id="presetSelect">
+                    <option value="custom">Custom URL</option>
+                    <option value="r34_safe">Rule34 (Safe Rating)</option>
+                    <option value="gelbooru_safe">Gelbooru (Safe Test)</option>
+                    <option value="shibe">Safe Test (Shibe.online)</option>
+                </select>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn-save" id="saveSettings">Save & Reload</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * GAME STATE
+         */
+        const state = {
+            queue: [], // Queue of Image Objects { url, rating, tags, id, isSafe }
+            seenIds: new Set(), // Track seen IDs to prevent duplicates
+            page: 0, // Track API page number
+            score: 0,
+            streak: 0,
+            isLoading: false,
+            currentImage: null, // The image currently on screen
+            
+            // Default config: Rule34 Safe
+            apiUrl: "https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&json=1&limit=20&tags=rating:safe",
+            userId: "4487827",
+            apiKey: "574aa75984eceab014fd8dc4b2a5bdad75069fdc900de63c06ae9a1c41d8360171a7b1c1b2de5e272de4089ed782bac88e60778d259564466a125ca16144befc"
+        };
+
+        // DOM Elements
+        const els = {
+            img: document.getElementById('mainImage'),
+            score: document.getElementById('scoreCount'),
+            streak: document.getElementById('streakCount'),
+            buffer: document.getElementById('bufferCount'),
+            modal: document.getElementById('settingsModal'),
+            inputUrl: document.getElementById('apiUrlInput'),
+            inputUid: document.getElementById('apiUserId'),
+            inputKey: document.getElementById('apiKey'),
+            btnSave: document.getElementById('saveSettings'),
+            btnOpen: document.getElementById('openSettings'),
+            preset: document.getElementById('presetSelect'),
+            feedback: document.getElementById('feedback'),
+            btnApprove: document.getElementById('btnApprove'),
+            btnReject: document.getElementById('btnReject'),
+            toast: document.getElementById('errorToast'),
+            // Info bar elements
+            infoBar: document.getElementById('infoBar'),
+            infoRating: document.getElementById('infoRating'),
+            infoTags: document.getElementById('infoTags')
+        };
+
+        /**
+         * INITIALIZATION
+         */
+        function init() {
+            // Pre-fill inputs with state
+            els.inputUid.value = state.userId;
+            els.inputKey.value = state.apiKey;
+            els.inputUrl.value = state.apiUrl;
+
+            // Load presets logic
+            els.preset.addEventListener('change', handlePresetChange);
+            els.btnSave.addEventListener('click', saveConfig);
+            els.btnOpen.addEventListener('click', () => els.modal.classList.add('modal-open'));
+            
+            // Input Controls
+            document.addEventListener('keydown', handleKey);
+            els.btnApprove.addEventListener('click', () => vote(true));
+            els.btnReject.addEventListener('click', () => vote(false));
+
+            // Start
+            fetchImages();
+        }
+
+        function showToast(msg) {
+            els.toast.textContent = msg;
+            els.toast.classList.add('show');
+            setTimeout(() => els.toast.classList.remove('show'), 3000);
+        }
+
+        async function fetchDirect(targetUrl) {
+             console.log("Direct Mode Fetching:", targetUrl);
+             try {
+                const res = await fetch(targetUrl);
+                if (!res.ok) {
+                    throw new Error(`HTTP Error: ${res.status}`);
+                }
+                const text = await res.text();
+                try {
+                    return JSON.parse(text);
+                } catch(e) {
+                    console.warn("Response was not JSON.");
+                    throw new Error("Invalid JSON response");
+                }
+             } catch(e) {
+                 console.error(e);
+                 throw e;
+             }
+        }
+
+        async function fetchImages() {
+            if (state.isLoading) return;
+            state.isLoading = true;
+            updateHUD();
+
+            let requestUrl = state.apiUrl;
+            const hasAuth = state.userId && state.apiKey;
+            
+            // Auth params
+            if (requestUrl.includes('rule34.xxx') && hasAuth) {
+                const separator = requestUrl.includes('?') ? '&' : '?';
+                if (!requestUrl.includes('api_key=')) {
+                    requestUrl += `${separator}user_id=${state.userId}&api_key=${state.apiKey}`;
+                }
+            }
+
+            // Page Logic (Sequential now, not random)
+            const isBooru = requestUrl.includes('rule34') || requestUrl.includes('gelbooru');
+            
+            if (isBooru) {
+                // If pid is not hardcoded in the user's string, manage it automatically
+                if (!requestUrl.includes('pid=')) {
+                    const separator = requestUrl.includes('?') ? '&' : '?';
+                    requestUrl += `${separator}pid=${state.page}`;
+                    state.page++; // Increment for next time to avoid duplicates
+                }
+            }
+
+            console.log("Fetching Page:", state.page, requestUrl);
+
+            try {
+                const data = await fetchDirect(requestUrl);
+                const newItems = parseResponse(data); // Now returns Objects
+
+                // Filter Duplicates logic
+                const uniqueItems = newItems.filter(item => {
+                    if (state.seenIds.has(item.id)) return false;
+                    state.seenIds.add(item.id);
+                    return true;
+                });
+
+                if (uniqueItems.length === 0 && newItems.length > 0) {
+                    console.warn("All items in this batch were duplicates. Fetching next page...");
+                    state.isLoading = false; 
+                    fetchImages(); // Recursive fetch for next page
+                    return;
+                }
+
+                if (uniqueItems.length === 0) {
+                     showToast("No new images found.");
+                } else {
+                    state.queue.push(...uniqueItems);
+                    if (!state.currentImage) {
+                        nextImage();
+                    }
+                    preloadNextBatch();
+                }
+
+            } catch (error) {
+                console.error("Critical Fetch Error:", error);
+                showToast("Fetch Failed. Ensure CORS Extension is active.");
+            } finally {
+                state.isLoading = false;
+                updateHUD();
+            }
+        }
+
+        // Expanded parser to get Metadata
+        function parseResponse(data) {
+            // Case 1: Simple strings (Shibe) - Default to Safe, use URL as ID
+            if (Array.isArray(data) && typeof data[0] === 'string') {
+                return data.map(url => ({
+                    url: url,
+                    id: url,
+                    rating: 'safe',
+                    tags: 'dog',
+                    isSafe: true
+                }));
+            }
+
+            // Case 2: Objects (Booru)
+            if (Array.isArray(data) && typeof data[0] === 'object') {
+                return data.map(item => {
+                    const url = item.file_url || item.sample_url || item.image_url || item.url;
+                    if (!url) return null;
+
+                    // Normalize Rating
+                    // API returns: 's' (safe), 'q' (questionable), 'e' (explicit), 'general', 'sensitive'
+                    let rating = item.rating || 'questionable'; 
+                    
+                    // Logic: "Safe" = Allowed. Anything else = Disallowed.
+                    // UPDATED: Added 'q' and 'questionable' to safe list per request
+                    const safeRatings = ['s', 'safe', 'general', 'q', 'questionable'];
+                    const isSafe = safeRatings.includes(rating);
+
+                    return {
+                        url: url,
+                        id: item.id || url, // Fallback ID
+                        rating: rating,
+                        tags: item.tags || '',
+                        isSafe: isSafe
+                    };
+                }).filter(item => item !== null); 
+            }
+            
+            return [];
+        }
+
+        /**
+         * GAME LOGIC
+         */
+        function nextImage() {
+            if (state.queue.length === 0) {
+                fetchImages();
+                return;
+            }
+
+            const item = state.queue.shift();
+            state.currentImage = item; // Store current logic object
+            
+            // Visual transition
+            els.img.classList.add('loading');
+            els.img.classList.remove('error');
+            
+            els.img.src = item.url;
+            
+            els.img.onload = () => els.img.classList.remove('loading');
+            els.img.onerror = () => {
+                console.warn("Image load failed (403/404), skipping:", item.url);
+                els.img.classList.add('error');
+                if (state.queue.length > 0) setTimeout(nextImage, 100);
+            };
+
+            // Check buffer health
+            if (state.queue.length < 5) {
+                fetchImages();
+            }
+            
+            preloadNextBatch();
+            updateHUD();
+            
+            // Hide info bar for new image until vote
+            els.infoBar.classList.remove('show');
+        }
+
+        function preloadNextBatch() {
+            const toPreload = state.queue.slice(0, 5);
+            state.preloadedImages = toPreload.map(item => {
+                const img = new Image();
+                img.src = item.url;
+                return img;
+            });
+        }
+
+        function vote(userApproves) {
+            if (!state.currentImage) return;
+
+            const item = state.currentImage;
+            const btn = userApproves ? els.btnApprove : els.btnReject;
+
+            // Visual Click Feedback
+            btn.classList.add('active');
+            setTimeout(() => btn.classList.remove('active'), 100);
+
+            // LOGIC CHECK
+            // Allow (True) matches isSafe (True) -> Correct
+            // Disallow (False) matches isSafe (False) -> Correct
+            const isCorrect = (userApproves === item.isSafe);
+
+            // Show Result
+            els.feedback.className = 'feedback anim-pop ' + (isCorrect ? 'correct' : 'wrong');
+            els.feedback.innerText = isCorrect ? 'CORRECT' : 'WRONG';
+
+            // Show Metadata info
+            showInfoBar(item);
+
+            if (isCorrect) {
+                state.score += 10 + (state.streak * 5);
+                state.streak++;
+            } else {
+                state.streak = 0;
+            }
+            
+            updateHUD();
+            
+            // Slight delay before next image so they can see the result
+            setTimeout(nextImage, 800);
+        }
+
+        function showInfoBar(item) {
+            els.infoRating.textContent = item.rating.toUpperCase();
+            
+            // Color code rating
+            if (item.isSafe) {
+                els.infoRating.className = 'info-rating rating-safe';
+            } else {
+                els.infoRating.className = 'info-rating rating-unsafe';
+            }
+
+            els.infoTags.textContent = item.tags;
+            els.infoBar.classList.add('show');
+        }
+
+        function handleKey(e) {
+            if (els.modal.classList.contains('modal-open')) return;
+            if (e.key === "ArrowRight" || e.key.toLowerCase() === "d") vote(true);
+            else if (e.key === "ArrowLeft" || e.key.toLowerCase() === "a") vote(false);
+        }
+
+        function updateHUD() {
+            els.score.innerText = state.score;
+            els.streak.innerText = "x" + state.streak;
+            els.buffer.innerText = state.queue.length;
+        }
+
+        /**
+         * CONFIGURATION LOGIC
+         */
+        function handlePresetChange(e) {
+            const val = e.target.value;
+            let url = "";
+
+            switch(val) {
+                case "shibe":
+                    url = "https://shibe.online/api/shibes?count=20";
+                    break;
+                case "gelbooru_safe":
+                    url = "https://gelbooru.com/index.php?page=dapi&s=post&q=index&json=1&limit=10&tags=rating:general";
+                    break;
+                case "r34_safe":
+                    url = "https://api.rule34.xxx/index.php?page=dapi&s=post&q=index&json=1&limit=10&tags=rating:safe";
+                    break;
+                default:
+                    return; 
+            }
+            els.inputUrl.value = url;
+        }
+
+        function saveConfig() {
+            state.apiUrl = els.inputUrl.value;
+            state.userId = els.inputUid.value;
+            state.apiKey = els.inputKey.value;
+            
+            // Reset game for new config
+            state.queue = [];
+            state.seenIds.clear();
+            state.page = 0;
+            state.score = 0;
+            state.streak = 0;
+            state.currentImage = null;
+            els.img.src = ""; 
+            
+            els.modal.classList.remove('modal-open');
+            fetchImages();
+        }
+
+        // Run
+        init();
+
+    </script>
+</body>
+</html>
