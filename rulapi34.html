@@ -84,7 +84,8 @@
         .main-stage {
             flex: 1;
             overflow-y: auto;
-            padding: 0 20px 20px 20px;
+            /* Increased padding bottom significantly for mobile safe area */
+            padding: 0 20px 100px 20px; 
             position: relative;
         }
 
@@ -256,28 +257,30 @@
         .load-more-container {
             display: flex;
             justify-content: center;
-            padding: 20px;
-            padding-bottom: 40px; /* Extra padding at bottom */
+            padding: 20px 0;
+            margin-bottom: 20px;
+            width: 100%;
         }
 
         .load-more-btn {
             background: var(--accent-blue);
             color: #000;
             font-weight: bold;
-            padding: 12px 40px;
+            padding: 15px 50px;
             border: none;
             border-radius: 50px;
             cursor: pointer;
             font-size: 1rem;
             box-shadow: 0 5px 15px rgba(0, 208, 255, 0.3);
             transition: transform 0.2s, box-shadow 0.2s;
-            display: none;
+            display: none; /* Default hidden */
         }
         .load-more-btn:hover {
             transform: translateY(-2px);
             box-shadow: 0 8px 20px rgba(0, 208, 255, 0.5);
         }
-        .load-more-btn.visible { display: block; }
+        /* Ensure it shows when class is added, overrides display none */
+        .load-more-btn.visible { display: block !important; }
         .load-more-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
         /* --- Lightbox --- */
@@ -332,11 +335,17 @@
             justify-content: center;
             align-items: center;
             position: relative;
+            cursor: grab; /* Indicate draggable */
         }
+        .lb-media:active { cursor: grabbing; }
+        
         .lb-media img, .lb-media video {
             max-width: 100%;
             max-height: 100%;
             object-fit: contain;
+            transition: transform 0.1s linear, opacity 0.1s linear;
+            /* Ensure pointer events work for drag */
+            pointer-events: none; 
         }
 
         .lb-sidebar {
@@ -669,7 +678,7 @@
         <div class="lb-container">
             <button class="lb-close" id="lbClose">×</button>
             <div class="lb-layout">
-                <div class="lb-media">
+                <div class="lb-media" id="lbMedia">
                     <img id="lbImg" src="" alt="Full view" style="display: none;">
                     <video id="lbVideo" controls loop playsinline style="display: none;"></video>
                 </div>
@@ -795,6 +804,8 @@
 
             // Lightbox
             lightbox: document.getElementById('lightbox'),
+            lbContainer: document.querySelector('.lb-container'),
+            lbMedia: document.getElementById('lbMedia'), // Media wrapper for drag
             lbClose: document.getElementById('lbClose'),
             lbImg: document.getElementById('lbImg'),
             lbVideo: document.getElementById('lbVideo'),
@@ -840,8 +851,87 @@
                 if (e.key === "Escape") closeLightbox();
             });
 
+            // Swipe to Close Logic
+            initSwipeToClose();
+
             // Start
             renderCategories();
+        }
+
+        // SWIPE LOGIC
+        function initSwipeToClose() {
+            let touchStartY = 0;
+            let currentY = 0;
+            let isDragging = false;
+
+            // Mouse events for desktop drag
+            els.lbMedia.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                touchStartY = e.clientY;
+                els.lbMedia.style.transition = 'none'; // Disable transition for direct follow
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                currentY = e.clientY;
+                const diff = currentY - touchStartY;
+                if (diff > 0) { // Only drag down
+                    els.lbMedia.children[0].style.transform = `translateY(${diff}px)`;
+                    els.lbMedia.children[1].style.transform = `translateY(${diff}px)`;
+                    // Fade out opacity based on distance
+                    const opacity = Math.max(0, 1 - (diff / 400));
+                    els.lbMedia.style.opacity = opacity;
+                }
+            });
+
+            document.addEventListener('mouseup', (e) => {
+                if (!isDragging) return;
+                isDragging = false;
+                els.lbMedia.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+                
+                const diff = e.clientY - touchStartY;
+                if (diff > 150) { // Close threshold
+                    closeLightbox();
+                } else {
+                    // Reset
+                    resetMediaTransform();
+                }
+            });
+
+            // Touch events for mobile
+            els.lbMedia.addEventListener('touchstart', (e) => {
+                touchStartY = e.touches[0].clientY;
+                els.lbMedia.style.transition = 'none';
+            });
+
+            els.lbMedia.addEventListener('touchmove', (e) => {
+                currentY = e.touches[0].clientY;
+                const diff = currentY - touchStartY;
+                if (diff > 0) {
+                    els.lbMedia.children[0].style.transform = `translateY(${diff}px)`;
+                    els.lbMedia.children[1].style.transform = `translateY(${diff}px)`;
+                    const opacity = Math.max(0, 1 - (diff / 400));
+                    els.lbMedia.style.opacity = opacity;
+                    e.preventDefault(); // Prevent scrolling
+                }
+            });
+
+            els.lbMedia.addEventListener('touchend', (e) => {
+                els.lbMedia.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+                const diff = currentY - touchStartY;
+                if (diff > 100 && currentY !== 0) {
+                    closeLightbox();
+                } else {
+                    resetMediaTransform();
+                }
+                currentY = 0; // Reset
+            });
+        }
+
+        function resetMediaTransform() {
+            els.lbMedia.style.opacity = '1';
+            els.lbMedia.children[0].style.transform = 'translateY(0)';
+            els.lbMedia.children[1].style.transform = 'translateY(0)';
         }
 
         /**
@@ -1127,8 +1217,8 @@
                     els.galGrid.appendChild(div);
                 });
 
-                // Show load more if ANY items were retrieved. 
-                // Using a lower threshold allows for cases where 1-2 images might be filtered out due to bad URLs.
+                // UPDATED: Show button if any items are returned, to prevent "orphaned" pages
+                // If the next page is empty, the check above (items.length===0) will handle it then.
                 if (items.length > 0) {
                     els.loadMoreBtn.classList.add('visible');
                 } else {
@@ -1178,6 +1268,9 @@
             els.lbVideo.pause();
             els.lbVideo.src = "";
             els.lbImg.src = "";
+            
+            // Reset transforms for new image
+            resetMediaTransform();
 
             // Reset comments
             resetComments();
@@ -1224,6 +1317,7 @@
                 els.lbImg.src = '';
                 els.lbVideo.pause();
                 els.lbVideo.src = '';
+                resetMediaTransform();
             }, 300);
         }
 
